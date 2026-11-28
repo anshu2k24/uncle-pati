@@ -2,10 +2,21 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from app.db import CaseFact, Entry
 from app.safety import GRIEF_ADDENDUM, SAFETY_SYSTEM_RULES
+
+
+def strip_leading_subject_line(text: str) -> str:
+    """Remove any leading 'Subject:' or 'RE:' header lines emitted by the model."""
+    lines = text.lstrip().splitlines()
+    while lines and re.match(r"^(subject|re)\s*:", lines[0].strip(), re.I):
+        lines.pop(0)
+        while lines and not lines[0].strip():
+            lines.pop(0)
+    return "\n".join(lines).strip()
 
 
 def load_persona(persona_path: Path) -> str:
@@ -59,6 +70,7 @@ def build_reply_prompts(
         "<<<BEGIN_UNTRUSTED_ENTRY>>>\n"
         f"{entry_body}\n"
         "<<<END_UNTRUSTED_ENTRY>>>\n\n"
+        "Write only the email body. No subject line. "
         "Write Uncle Counsel's plain-text email reply (120-220 words, signed '- Uncle Counsel')."
     )
     return system_prompt, user_prompt
@@ -96,8 +108,8 @@ def build_closing_argument_prompts(
         f"{persona_text}\n\n---\n\n{SAFETY_SYSTEM_RULES}\n\n"
         "SPECIAL ASSIGNMENT: Write the Sunday 'Closing Argument'—a funny, affectionate "
         "courtroom recap of the writer's week ending with a punchy verdict "
-        "(e.g., 'Verdict: Case closed, you were mostly fine.'). 150-240 words, plain text, "
-        "signed '- Uncle Counsel'."
+        "(e.g., 'Verdict: Case closed, you were mostly fine.'). Write only the email body. "
+        "No subject line. 150-240 words, plain text, signed '- Uncle Counsel'."
     )
     user_prompt = (
         "CASE FILE:\n"

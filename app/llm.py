@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import time
 from abc import ABC, abstractmethod
 from typing import Any, Callable, TypeVar
@@ -11,7 +12,16 @@ import requests
 
 from app.config import Config
 
+logger = logging.getLogger("uncle_counsel.llm")
+
 T = TypeVar("T")
+
+SAFE_PERSONA_FALLBACK = (
+    "Objection—the court stenographer just ran out of ink, so I'm filing a summary ruling. "
+    "Whatever threw you off today doesn't get the final word. Take a breath, drink a glass of water, "
+    "and tackle one small 5-minute task before you clock out for the night.\n\n"
+    "- Uncle Counsel"
+)
 
 CRISIS_CLASSIFIER_PROMPT = (
     "You are a safety classifier. Does the diary entry below express suicidal ideation, "
@@ -122,33 +132,106 @@ class GeminiRESTAdapter(LLMAdapter):
         base_url: str,
         model: str,
         api_key: str | None = None,
+        max_output_tokens: int = 2048,
+        thinking_budget: int = 0,
         timeout: float = 30.0,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.api_key = api_key
+        self.max_output_tokens = max_output_tokens
+        self.thinking_budget = thinking_budget
         self.timeout = timeout
 
-    def generate(self, system_prompt: str, user_prompt: str, *, max_tokens: int = 500) -> str:
+    def _call_gemini(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        *,
+        max_output_tokens: int,
+        include_thinking: bool = True,
+    ) -> tuple[str, str]:
         url = f"{self.base_url}/v1beta/models/{self.model}:generateContent"
         headers: dict[str, str] = {"Content-Type": "application/json"}
         params: dict[str, str] = {}
         if self.api_key:
             params["key"] = self.api_key
 
+        gen_config: dict[str, Any] = {
+            "maxOutputTokens": max_output_tokens,
+            "temperature": 0.7,
+        }
+        if include_thinking:
+            gen_config["thinkingConfig"] = {"thinkingBudget": self.thinking_budget}
+
         payload: dict[str, Any] = {
             "system_instruction": {"parts": [{"text": system_prompt}]},
             "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
-            "generationConfig": {"maxOutputTokens": max_tokens, "temperature": 0.7},
+            "generationConfig": gen_config,
         }
         resp = requests.post(url, headers=headers, params=params, json=payload, timeout=self.timeout)
+        if resp.status_code in (400, 422) and include_thinking:
+            logger.warning(
+                "Gemini rejected thinkingConfig for model=%s (status=%s); retrying without it",
+                self.model,
+                resp.status_code,
+            )
+            return self._call_gemini(
+                system_prompt,
+                user_prompt,
+                max_output_tokens=max_output_tokens,
+                include_thinking=False,
+            )
+
         resp.raise_for_status()
         data = resp.json()
         candidates = data.get("candidates") or []
         if not candidates:
             raise RuntimeError(f"Gemini returned no candidates: {data}")
-        parts = candidates[0].get("content", {}).get("parts", [])
-        return "".join(str(p.get("text", "")) for p in parts).strip()
+        candidate = candidates[0]
+        finish_reason = str(candidate.get("finishReason") or "STOP")
+        parts = candidate.get("content", {}).get("parts", [])
+        text = "".join(str(p.get("text", "")) for p in parts).strip()
+        return text, finish_reason
+
+    @staticmethod
+    def _safe_truncation_fallback(system_prompt: str) -> str:
+        if "Return ONLY valid JSON" in system_prompt:
+            return json.dumps(
+                {
+                    "summary": "Client sent a diary entry.",
+                    "mood_tag": "mixed",
+                    "topics": "general",
+                    "is_unresolved": False,
+                    "facts": [],
+                }
+            )
+        if system_prompt.strip() == CRISIS_CLASSIFIER_PROMPT:
+            return "YES"
+        return SAFE_PERSONA_FALLBACK
+
+    def generate(self, system_prompt: str, user_prompt: str, *, max_tokens: int = 500) -> str:
+        limit = max(max_tokens, self.max_output_tokens)
+        text, finish_reason = self._call_gemini(
+            system_prompt, user_prompt, max_output_tokens=limit
+        )
+        if finish_reason == "MAX_TOKENS":
+            doubled = limit * 2
+            logger.warning(
+                "Gemini response hit MAX_TOKENS (limit=%s); retrying with limit=%s",
+                limit,
+                doubled,
+            )
+            text, finish_reason = self._call_gemini(
+                system_prompt, user_prompt, max_output_tokens=doubled
+            )
+            if finish_reason == "MAX_TOKENS":
+                logger.warning(
+                    "Gemini response still hit MAX_TOKENS (limit=%s); using safe fallback",
+                    doubled,
+                )
+                return self._safe_truncation_fallback(system_prompt)
+        return text
 
 
 class OllamaRESTAdapter(LLMAdapter):
@@ -198,6 +281,8 @@ def create_llm_adapter(cfg: Config) -> LLMAdapter:
                 base_url="https://generativelanguage.googleapis.com",
                 model=cfg.gemini_model,
                 api_key=cfg.gemini_api_key,
+                max_output_tokens=cfg.gemini_max_output_tokens,
+                thinking_budget=cfg.gemini_thinking_budget,
             )
         return OllamaRESTAdapter(
             base_url="https://ollama.com",
@@ -214,6 +299,8 @@ def create_llm_adapter(cfg: Config) -> LLMAdapter:
                 base_url=cfg.sprite_llm_connector_url,
                 model=cfg.gemini_model,
                 api_key=None,
+                max_output_tokens=cfg.gemini_max_output_tokens,
+                thinking_budget=cfg.gemini_thinking_budget,
             )
         return OllamaRESTAdapter(
             base_url=cfg.sprite_llm_connector_url,

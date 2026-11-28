@@ -88,6 +88,8 @@ class Config:
     llm_provider: str = "gemini"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
+    gemini_max_output_tokens: int = 2048
+    gemini_thinking_budget: int = 0
     ollama_api_key: str = ""
     ollama_model: str = "llama3.2"
     agentmail_api_key: str = ""
@@ -160,6 +162,12 @@ def load_config(env_file: str | Path | None = ".env") -> Config:
         llm_provider=os.environ.get("LLM_PROVIDER", "gemini").strip().lower(),
         gemini_api_key=os.environ.get("GEMINI_API_KEY", "").strip(),
         gemini_model=os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip(),
+        gemini_max_output_tokens=_parse_int(
+            os.environ.get("GEMINI_MAX_OUTPUT_TOKENS"), 2048, "GEMINI_MAX_OUTPUT_TOKENS"
+        ),
+        gemini_thinking_budget=_parse_int(
+            os.environ.get("GEMINI_THINKING_BUDGET"), 0, "GEMINI_THINKING_BUDGET"
+        ),
         ollama_api_key=os.environ.get("OLLAMA_API_KEY", "").strip(),
         ollama_model=os.environ.get("OLLAMA_MODEL", "llama3.2").strip(),
         agentmail_api_key=os.environ.get("AGENTMAIL_API_KEY", "").strip(),

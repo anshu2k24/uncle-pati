@@ -16,7 +16,12 @@ from app.config import Config, load_config, normalize_sender
 from app.db import Database, utc_now_iso
 from app.llm import LLMAdapter, create_llm_adapter, retry_with_backoff
 from app.mail import InboundEmail, MailAdapter, create_mail_adapter
-from app.persona import build_extraction_prompts, build_reply_prompts, load_persona
+from app.persona import (
+    build_extraction_prompts,
+    build_reply_prompts,
+    load_persona,
+    strip_leading_subject_line,
+)
 from app.safety import (
     build_crisis_reply,
     detect_crisis,
@@ -150,7 +155,9 @@ def process_email(
         entry_body=clean_body,
         is_grief=is_grief,
     )
-    reply = retry_with_backoff(lambda: llm.generate(sys_prompt, usr_prompt, max_tokens=450))
+    reply = strip_leading_subject_line(
+        retry_with_backoff(lambda: llm.generate(sys_prompt, usr_prompt, max_tokens=450))
+    )
 
     # 3. Persist entry & update case file
     db.save_entry(

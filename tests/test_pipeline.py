@@ -151,6 +151,37 @@ class PipelineTests(unittest.TestCase):
             any("stranger@evil.com" in msg and "['a@b.com', 'bob@test.org']" in msg for msg in logs.output)
         )
 
+    def test_leading_subject_line_is_stripped_from_reply(self) -> None:
+        from app.persona import strip_leading_subject_line
+
+        self.assertEqual(
+            strip_leading_subject_line("Subject: Re: Bad day\n\nObjection!\n\n- Uncle Counsel"),
+            "Objection!\n\n- Uncle Counsel",
+        )
+        self.assertEqual(
+            strip_leading_subject_line("RE: Something\nCounsel here."),
+            "Counsel here.",
+        )
+
+        class SubjectEchoLLM(FakeLLM):
+            def generate(self, system_prompt: str, user_prompt: str, *, max_tokens: int = 500) -> str:
+                if "Return ONLY valid JSON" in system_prompt:
+                    return super().generate(system_prompt, user_prompt, max_tokens=max_tokens)
+                return "Subject: Re: Bad day\n\nObjection! Case dismissed.\n\n- Uncle Counsel"
+
+        mail = FakeMail()
+        email = InboundEmail(
+            message_id="m-subj",
+            sender="alice@example.com",
+            subject="Bad day",
+            body="Lost my keys.",
+            received_at="2026-11-28T10:00:00+00:00",
+        )
+        reply = process_email(self.cfg, self.db, SubjectEchoLLM(), mail, email)
+        self.assertIsNotNone(reply)
+        self.assertFalse(str(reply).startswith("Subject:"))
+        self.assertEqual(reply, "Objection! Case dismissed.\n\n- Uncle Counsel")
+
 
 if __name__ == "__main__":
     unittest.main()

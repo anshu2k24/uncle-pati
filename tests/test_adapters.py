@@ -96,6 +96,62 @@ class AdapterTests(unittest.TestCase):
         self.assertIsInstance(mail, AgentMailAdapter)
         self.assertIsNone(mail.api_key)
 
+    def test_gemini_max_tokens_retries_with_double_limit(self) -> None:
+        resp_trunc = mock.MagicMock(status_code=200)
+        resp_trunc.json.return_value = {
+            "candidates": [
+                {"finishReason": "MAX_TOKENS", "content": {"parts": [{"text": "A motion has"}]}}
+            ]
+        }
+        resp_ok = mock.MagicMock(status_code=200)
+        resp_ok.json.return_value = {
+            "candidates": [
+                {"finishReason": "STOP", "content": {"parts": [{"text": "Full ruling. - Uncle Counsel"}]}}
+            ]
+        }
+        llm = GeminiRESTAdapter(base_url="https://example.com", model="gemini-2.5-flash")
+        with mock.patch("app.llm.requests.post", side_effect=[resp_trunc, resp_ok]) as post_mock:
+            with self.assertLogs("uncle_counsel.llm", level="WARNING"):
+                out = llm.generate("sys", "usr")
+        self.assertEqual(out, "Full ruling. - Uncle Counsel")
+        first_cfg = post_mock.call_args_list[0].kwargs["json"]["generationConfig"]
+        second_cfg = post_mock.call_args_list[1].kwargs["json"]["generationConfig"]
+        self.assertEqual(first_cfg["maxOutputTokens"], 2048)
+        self.assertEqual(first_cfg["thinkingConfig"], {"thinkingBudget": 0})
+        self.assertEqual(second_cfg["maxOutputTokens"], 4096)
+
+    def test_gemini_still_truncated_returns_safe_fallback(self) -> None:
+        from app.llm import SAFE_PERSONA_FALLBACK
+
+        resp_trunc = mock.MagicMock(status_code=200)
+        resp_trunc.json.return_value = {
+            "candidates": [
+                {"finishReason": "MAX_TOKENS", "content": {"parts": [{"text": "Cut off mid-"}]}}
+            ]
+        }
+        llm = GeminiRESTAdapter(base_url="https://example.com", model="gemini-2.5-flash")
+        with mock.patch("app.llm.requests.post", side_effect=[resp_trunc, resp_trunc]):
+            with self.assertLogs("uncle_counsel.llm", level="WARNING"):
+                out = llm.generate("sys", "usr")
+        self.assertEqual(out, SAFE_PERSONA_FALLBACK)
+        self.assertNotIn("Cut off mid-", out)
+
+    def test_gemini_retries_without_thinking_config_on_400(self) -> None:
+        resp_400 = mock.MagicMock(status_code=400)
+        resp_ok = mock.MagicMock(status_code=200)
+        resp_ok.json.return_value = {
+            "candidates": [
+                {"finishReason": "STOP", "content": {"parts": [{"text": "Sustained. - Uncle Counsel"}]}}
+            ]
+        }
+        llm = GeminiRESTAdapter(base_url="https://example.com", model="gemini-legacy")
+        with mock.patch("app.llm.requests.post", side_effect=[resp_400, resp_ok]) as post_mock:
+            with self.assertLogs("uncle_counsel.llm", level="WARNING"):
+                out = llm.generate("sys", "usr")
+        self.assertEqual(out, "Sustained. - Uncle Counsel")
+        self.assertIn("thinkingConfig", post_mock.call_args_list[0].kwargs["json"]["generationConfig"])
+        self.assertNotIn("thinkingConfig", post_mock.call_args_list[1].kwargs["json"]["generationConfig"])
+
 
 if __name__ == "__main__":
     unittest.main()

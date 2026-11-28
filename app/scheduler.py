@@ -9,7 +9,11 @@ from app.config import Config
 from app.db import Database, utc_now_iso
 from app.llm import LLMAdapter, retry_with_backoff
 from app.mail import MailAdapter
-from app.persona import build_closing_argument_prompts, load_persona
+from app.persona import (
+    build_closing_argument_prompts,
+    load_persona,
+    strip_leading_subject_line,
+)
 
 logger = logging.getLogger("uncle_counsel.scheduler")
 
@@ -85,7 +89,9 @@ def run_weekly_closing_argument(
         case_facts=case_facts,
         week_entries=week_entries,
     )
-    body = retry_with_backoff(lambda: llm.generate(sys_prompt, usr_prompt, max_tokens=450))
+    body = strip_leading_subject_line(
+        retry_with_backoff(lambda: llm.generate(sys_prompt, usr_prompt, max_tokens=450))
+    )
     retry_with_backoff(
         lambda: mail.send_reply(
             to_addr=recipient,
