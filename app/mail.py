@@ -9,7 +9,7 @@ from typing import Any
 
 import requests
 
-from app.config import Config
+from app.config import Config, normalize_sender
 from app.db import utc_now_iso
 
 logger = logging.getLogger("uncle_counsel.mail")
@@ -118,7 +118,7 @@ class AgentMailAdapter(MailAdapter):
         results: list[InboundEmail] = []
         for msg in raw_messages:
             labels = set(msg.get("labels") or [])
-            sender = str(msg.get("from") or msg.get("sender") or "").strip().lower()
+            sender = normalize_sender(str(msg.get("from") or msg.get("sender") or ""))
             # Skip our own outbound messages or already-labeled processed messages
             if "sent" in labels or "processed" in labels or sender == self.inbox_id.lower():
                 continue

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from email.utils import parseaddr
 from pathlib import Path
 
 VALID_MODES = ("fake", "local", "sprite")
@@ -49,10 +50,20 @@ def _parse_int(value: str | None, default: int, name: str) -> int:
         raise ValueError(f"{name} must be an integer, got {value!r}") from exc
 
 
+def normalize_sender(raw: str) -> str:
+    """Extract and normalize an email address from a From header or address string."""
+    _, addr = parseaddr(raw.strip())
+    return (addr or raw).strip().lower()
+
+
 def _parse_senders(value: str | None) -> tuple[str, ...]:
     if not value:
         return ()
-    return tuple(addr.strip().lower() for addr in value.split(",") if addr.strip())
+    return tuple(
+        normalized
+        for part in value.split(",")
+        if (normalized := normalize_sender(part))
+    )
 
 
 @dataclass(frozen=True)

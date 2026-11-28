@@ -14,7 +14,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Mapping
 
-from app.config import Config
+from app.config import Config, normalize_sender
 from app.db import Database, utc_now_iso
 from app.llm import LLMAdapter, create_llm_adapter
 from app.mail import InboundEmail, MailAdapter, create_mail_adapter
@@ -103,7 +103,7 @@ def parse_agentmail_webhook(payload: dict[str, Any]) -> InboundEmail | None:
         return None
 
     message_id = str(msg.get("message_id") or msg.get("id") or "").strip()
-    sender = str(msg.get("from") or msg.get("sender") or "").strip().lower()
+    sender = normalize_sender(str(msg.get("from") or msg.get("sender") or ""))
     if not message_id or not sender:
         return None
 

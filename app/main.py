@@ -12,7 +12,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from app.config import Config, load_config
+from app.config import Config, load_config, normalize_sender
 from app.db import Database, utc_now_iso
 from app.llm import LLMAdapter, create_llm_adapter, retry_with_backoff
 from app.mail import InboundEmail, MailAdapter, create_mail_adapter
@@ -77,9 +77,15 @@ def process_email(
         logger.info("Skipping duplicate message_id=%s", email.message_id)
         return None
 
-    sender = email.sender.strip().lower()
-    if enforce_allowlist and cfg.allowed_senders and sender not in cfg.allowed_senders:
-        logger.info("Ignoring unauthorized sender for message_id=%s", email.message_id)
+    sender = normalize_sender(email.sender)
+    allowed = tuple(normalize_sender(a) for a in cfg.allowed_senders if normalize_sender(a))
+    if enforce_allowlist and allowed and sender not in allowed:
+        logger.info(
+            "Ignoring unauthorized sender=%r (allowlist=%s) for message_id=%s",
+            sender,
+            list(allowed),
+            email.message_id,
+        )
         mail.mark_processed(email.message_id)
         return None
 

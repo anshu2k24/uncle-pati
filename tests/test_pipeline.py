@@ -105,6 +105,52 @@ class PipelineTests(unittest.TestCase):
         reply = simulate_entry(self.cfg, "I accidentally replied-all to the entire company.")
         self.assertIn("- Uncle Counsel", reply)
 
+    def test_sender_normalization_display_name_uppercase_whitespace(self) -> None:
+        import os
+        from unittest import mock
+        from app.config import load_config
+
+        with mock.patch.dict(
+            os.environ,
+            {"MODE": "fake", "ALLOWED_SENDERS": "  a@b.com ,  Bob@Test.ORG  "},
+            clear=True,
+        ):
+            cfg = load_config(env_file=None)
+        self.assertEqual(cfg.allowed_senders, ("a@b.com", "bob@test.org"))
+
+        mail = FakeMail(
+            [
+                InboundEmail(
+                    message_id="m-display",
+                    sender="Alice Smith <a@b.com>",
+                    subject="Display name",
+                    body="Hello Uncle.",
+                    received_at="2026-11-28T10:00:00+00:00",
+                ),
+                InboundEmail(
+                    message_id="m-upper",
+                    sender="  BOB@TEST.ORG ",
+                    subject="Uppercase",
+                    body="Rough day.",
+                    received_at="2026-11-28T10:01:00+00:00",
+                ),
+                InboundEmail(
+                    message_id="m-bad",
+                    sender="Evil Person <stranger@evil.com>",
+                    subject="Nope",
+                    body="Ignore me.",
+                    received_at="2026-11-28T10:02:00+00:00",
+                ),
+            ]
+        )
+        with self.assertLogs("uncle_counsel", level="INFO") as logs:
+            run_once(cfg, self.db, self.llm, mail)
+        self.assertEqual(len(mail.sent), 2)
+        self.assertEqual([s["to_addr"] for s in mail.sent], ["a@b.com", "bob@test.org"])
+        self.assertTrue(
+            any("stranger@evil.com" in msg and "['a@b.com', 'bob@test.org']" in msg for msg in logs.output)
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
