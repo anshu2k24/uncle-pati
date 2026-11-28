@@ -17,15 +17,15 @@ An email-based diary agent running persistently on a **Fly.io Sprite**. Email it
                                                     | HTTPS (no key in Sprite)
                                                     v
 +------------------------------------------------------------------+
-|  Fly.io Sprite (Persistent Linux MicroVM)                        |
+|  Fly.io Sprite (Persistent Linux MicroVM, wakes on HTTP)         |
 |                                                                  |
-|  sprite-env service: python -m app.main (45s poll loop)          |
-|    1. mail.py      -> poll unread & send replies                 |
+|  sprite-env service: python -m app.main (HTTP :8080)             |
+|    1. webhook.py   -> GET /health, POST /webhook (Svix), /tick   |
 |    2. safety.py    -> strip quotes, allowlist, crisis/grief check|
 |    3. db.py        -> SQLite (entries, case_file, weekly_reports)|
 |    4. persona.py   -> PERSONA.md + case file + last 5 summaries  |
 |    5. llm.py       -> reply + compact fact extraction            |
-|    6. scheduler.py -> 2-day follow-ups + Sunday Closing Argument |
+|    6. scheduler.py -> catch-up follow-ups + Sunday Closing Arg   |
 +------------------------------------------------------------------+
           |                                         |
           v HTTPS (no key)                          v HTTPS (no key)
