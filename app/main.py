@@ -261,6 +261,12 @@ def main(argv: list[str] | None = None) -> int:
         print(reply)
         return 0
 
+    if cfg.webhook_mode:
+        from app.webhook import run_webhook_server
+
+        run_webhook_server(cfg)
+        return 0
+
     run_loop(cfg)
     return 0
 
