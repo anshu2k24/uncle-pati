@@ -6,6 +6,7 @@ import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import quote
 
 import requests
 
@@ -103,15 +104,32 @@ class AgentMailAdapter(MailAdapter):
             headers["Authorization"] = f"Bearer {self.api_key}"
         return headers
 
+    @staticmethod
+    def _enc(segment: str) -> str:
+        """Percent-encode a single URL path segment exactly once."""
+        return quote(segment, safe="")
+
+    @staticmethod
+    def _check_response(resp: requests.Response, context: str) -> None:
+        if not resp.ok:
+            body_preview = (getattr(resp, "text", "") or "")[:300]
+            logger.error(
+                "AgentMail %s failed with status=%s body=%r",
+                context,
+                resp.status_code,
+                body_preview,
+            )
+            resp.raise_for_status()
+
     def poll_unread(self) -> list[InboundEmail]:
-        url = f"{self.base_url}/v0/inboxes/{self.inbox_id}/messages"
+        url = f"{self.base_url}/v0/inboxes/{self._enc(self.inbox_id)}/messages"
         resp = requests.get(
             url,
             headers=self._headers(),
             params={"limit": 20},
             timeout=self.timeout,
         )
-        resp.raise_for_status()
+        self._check_response(resp, "poll_unread")
         data = resp.json()
         raw_messages: list[dict[str, Any]] = data.get("messages") or data.get("items") or []
 
@@ -137,6 +155,24 @@ class AgentMailAdapter(MailAdapter):
             )
         return results
 
+    def _send_new_message(
+        self,
+        *,
+        to_addr: str,
+        subject: str,
+        body: str,
+        in_reply_to: str | None = None,
+    ) -> None:
+        url = f"{self.base_url}/v0/inboxes/{self._enc(self.inbox_id)}/messages/send"
+        payload: dict[str, Any] = {"to": [to_addr], "subject": subject, "text": body}
+        if in_reply_to:
+            payload["headers"] = {
+                "In-Reply-To": in_reply_to,
+                "References": in_reply_to,
+            }
+        resp = requests.post(url, headers=self._headers(), json=payload, timeout=self.timeout)
+        self._check_response(resp, "send")
+
     def send_reply(
         self,
         *,
@@ -146,17 +182,46 @@ class AgentMailAdapter(MailAdapter):
         in_reply_to: str | None = None,
     ) -> None:
         if in_reply_to:
-            url = f"{self.base_url}/v0/inboxes/{self.inbox_id}/messages/{in_reply_to}/reply"
-            payload: dict[str, Any] = {"text": body}
+            url = (
+                f"{self.base_url}/v0/inboxes/{self._enc(self.inbox_id)}"
+                f"/messages/{self._enc(in_reply_to)}/reply"
+            )
+            resp = requests.post(
+                url,
+                headers=self._headers(),
+                json={"text": body},
+                timeout=self.timeout,
+            )
+            if resp.ok:
+                return
+            body_preview = (getattr(resp, "text", "") or "")[:300]
+            logger.error(
+                "AgentMail reply failed with status=%s body=%r",
+                resp.status_code,
+                body_preview,
+            )
+            if resp.status_code in (403, 404):
+                logger.warning(
+                    "Falling back to AgentMail send endpoint after %s on /reply",
+                    resp.status_code,
+                )
+                reply_subject = subject if subject.lower().startswith("re:") else f"Re: {subject}"
+                self._send_new_message(
+                    to_addr=to_addr,
+                    subject=reply_subject,
+                    body=body,
+                    in_reply_to=in_reply_to,
+                )
+                return
+            resp.raise_for_status()
         else:
-            url = f"{self.base_url}/v0/inboxes/{self.inbox_id}/messages/send"
-            payload = {"to": [to_addr], "subject": subject, "text": body}
-
-        resp = requests.post(url, headers=self._headers(), json=payload, timeout=self.timeout)
-        resp.raise_for_status()
+            self._send_new_message(to_addr=to_addr, subject=subject, body=body)
 
     def mark_processed(self, message_id: str) -> None:
-        url = f"{self.base_url}/v0/inboxes/{self.inbox_id}/messages/{message_id}"
+        url = (
+            f"{self.base_url}/v0/inboxes/{self._enc(self.inbox_id)}"
+            f"/messages/{self._enc(message_id)}"
+        )
         try:
             resp = requests.patch(
                 url,
@@ -164,7 +229,7 @@ class AgentMailAdapter(MailAdapter):
                 json={"add_labels": ["processed"]},
                 timeout=self.timeout,
             )
-            resp.raise_for_status()
+            self._check_response(resp, "mark_processed")
         except Exception as exc:  # noqa: BLE001
             # SQLite message_id is the primary idempotency source of truth
             logger.debug("Could not label message_id=%s as processed: %s", message_id, exc)

@@ -74,7 +74,54 @@ class AdapterTests(unittest.TestCase):
         with mock.patch("app.mail.requests.post", return_value=post_resp) as post_mock:
             mail.send_reply(to_addr="user@example.com", subject="Re: Help", body="Reply", in_reply_to="m-1")
         args, _ = post_mock.call_args
-        self.assertTrue(args[0].endswith("/v0/inboxes/uncle@agentmail.to/messages/m-1/reply"))
+        self.assertTrue(args[0].endswith("/v0/inboxes/uncle%40agentmail.to/messages/m-1/reply"))
+
+    def test_agentmail_percent_encodes_special_chars_once(self) -> None:
+        post_resp = mock.MagicMock(ok=True, status_code=200)
+        mail = AgentMailAdapter(
+            base_url="https://api.sprites.dev/v1/gateway/agentmail/conn-1",
+            inbox_id="uncle@agentmail.to",
+        )
+        raw_msg_id = "<CADJ6D3z8Fqaa6-rkW+bpDzeZb4=q1TWSm@mail.gmail.com>"
+        with mock.patch("app.mail.requests.post", return_value=post_resp) as post_mock:
+            mail.send_reply(
+                to_addr="user@example.com",
+                subject="Re: Help",
+                body="Reply",
+                in_reply_to=raw_msg_id,
+            )
+        url = post_mock.call_args.args[0]
+        self.assertIn("/v0/inboxes/uncle%40agentmail.to/messages/", url)
+        self.assertIn(
+            "%3CCADJ6D3z8Fqaa6-rkW%2BbpDzeZb4%3Dq1TWSm%40mail.gmail.com%3E/reply",
+            url,
+        )
+        self.assertNotIn("%25", url)
+
+    def test_agentmail_reply_403_falls_back_to_send(self) -> None:
+        resp_403 = mock.MagicMock(ok=False, status_code=403, text="Forbidden by gateway policy")
+        resp_200 = mock.MagicMock(ok=True, status_code=200)
+        mail = AgentMailAdapter(
+            base_url="https://api.sprites.dev/v1/gateway/agentmail/conn-1",
+            inbox_id="uncle@agentmail.to",
+        )
+        raw_msg_id = "<abc+123=xyz@mail.gmail.com>"
+        with mock.patch("app.mail.requests.post", side_effect=[resp_403, resp_200]) as post_mock:
+            with self.assertLogs("uncle_counsel.mail", level="ERROR") as logs:
+                mail.send_reply(
+                    to_addr="user@example.com",
+                    subject="Bad Tuesday",
+                    body="Sustained.",
+                    in_reply_to=raw_msg_id,
+                )
+        self.assertEqual(post_mock.call_count, 2)
+        fallback_url = post_mock.call_args_list[1].args[0]
+        fallback_json = post_mock.call_args_list[1].kwargs["json"]
+        self.assertTrue(fallback_url.endswith("/v0/inboxes/uncle%40agentmail.to/messages/send"))
+        self.assertEqual(fallback_json["subject"], "Re: Bad Tuesday")
+        self.assertEqual(fallback_json["headers"]["In-Reply-To"], raw_msg_id)
+        self.assertEqual(fallback_json["headers"]["References"], raw_msg_id)
+        self.assertTrue(any("403" in msg and "Forbidden by gateway policy" in msg for msg in logs.output))
 
     def test_sprite_mode_factories_omit_api_keys(self) -> None:
         from app.config import Config
