@@ -105,6 +105,14 @@ class Config:
             if self.llm_provider == "ollama" and not self.ollama_api_key:
                 raise ValueError("OLLAMA_API_KEY is required in local mode with LLM_PROVIDER=ollama")
 
+        if self.mode == "sprite":
+            if not self.sprite_llm_connector_url:
+                raise ValueError("SPRITE_LLM_CONNECTOR_URL is required in sprite mode")
+            if not self.sprite_mail_connector_url:
+                raise ValueError("SPRITE_MAIL_CONNECTOR_URL is required in sprite mode")
+            if not self.agentmail_inbox_id:
+                raise ValueError("AGENTMAIL_INBOX_ID is required in sprite mode")
+
 
 def load_config(env_file: str | Path | None = ".env") -> Config:
     """Load Config from optional .env file and environment variables."""

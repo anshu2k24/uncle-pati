@@ -204,4 +204,20 @@ def create_llm_adapter(cfg: Config) -> LLMAdapter:
             model=cfg.ollama_model,
             api_key=cfg.ollama_api_key,
         )
-    raise NotImplementedError(f"LLM mode {cfg.mode!r} will be implemented in Step 6.")
+    if cfg.mode == "sprite":
+        # Sprites Gateway URL format: https://api.sprites.dev/v1/gateway/<provider>/<connection_id>
+        # No API key is sent; the gateway injects credentials for authorized Sprites.
+        # TODO: Verify exact <connection_id> and Sprite access policy in Fly dashboard
+        # (and check /.sprite/llm.txt inside the Sprite for any runtime updates).
+        if cfg.llm_provider == "gemini":
+            return GeminiRESTAdapter(
+                base_url=cfg.sprite_llm_connector_url,
+                model=cfg.gemini_model,
+                api_key=None,
+            )
+        return OllamaRESTAdapter(
+            base_url=cfg.sprite_llm_connector_url,
+            model=cfg.ollama_model,
+            api_key=None,
+        )
+    raise ValueError(f"Unsupported MODE: {cfg.mode!r}")

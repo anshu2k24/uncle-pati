@@ -182,4 +182,14 @@ def create_mail_adapter(cfg: Config) -> MailAdapter:
             inbox_id=cfg.agentmail_inbox_id,
             api_key=cfg.agentmail_api_key,
         )
-    raise NotImplementedError(f"Mail mode {cfg.mode!r} will be implemented in Step 6.")
+    if cfg.mode == "sprite":
+        # Sprites Gateway URL format: https://api.sprites.dev/v1/gateway/agentmail/<connection_id>
+        # No API key is sent; the gateway injects the AgentMail key for authorized Sprites.
+        # TODO: Verify exact <connection_id> and Sprite access policy in Fly dashboard
+        # (and check /.sprite/llm.txt inside the Sprite for any runtime updates).
+        return AgentMailAdapter(
+            base_url=cfg.sprite_mail_connector_url,
+            inbox_id=cfg.agentmail_inbox_id,
+            api_key=None,
+        )
+    raise ValueError(f"Unsupported MODE: {cfg.mode!r}")

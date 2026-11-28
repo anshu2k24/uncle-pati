@@ -76,6 +76,26 @@ class AdapterTests(unittest.TestCase):
         args, _ = post_mock.call_args
         self.assertTrue(args[0].endswith("/v0/inboxes/uncle@agentmail.to/messages/m-1/reply"))
 
+    def test_sprite_mode_factories_omit_api_keys(self) -> None:
+        from app.config import Config
+        from app.llm import GeminiRESTAdapter, create_llm_adapter
+        from app.mail import AgentMailAdapter, create_mail_adapter
+
+        cfg = Config(
+            mode="sprite",
+            llm_provider="gemini",
+            agentmail_inbox_id="uncle@agentmail.to",
+            sprite_llm_connector_url="https://api.sprites.dev/v1/gateway/gemini/conn-llm",
+            sprite_mail_connector_url="https://api.sprites.dev/v1/gateway/agentmail/conn-mail",
+        )
+        cfg.validate()
+        llm = create_llm_adapter(cfg)
+        mail = create_mail_adapter(cfg)
+        self.assertIsInstance(llm, GeminiRESTAdapter)
+        self.assertIsNone(llm.api_key)
+        self.assertIsInstance(mail, AgentMailAdapter)
+        self.assertIsNone(mail.api_key)
+
 
 if __name__ == "__main__":
     unittest.main()
