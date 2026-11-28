@@ -1,15 +1,23 @@
-"""LLM adapter interface and fake implementation (local & sprite added in Steps 5-6)."""
+"""LLM adapter interface and implementations (fake, local; sprite added in Step 6)."""
 
 from __future__ import annotations
 
 import json
 import time
 from abc import ABC, abstractmethod
-from typing import Callable, TypeVar
+from typing import Any, Callable, TypeVar
+
+import requests
 
 from app.config import Config
 
 T = TypeVar("T")
+
+CRISIS_CLASSIFIER_PROMPT = (
+    "You are a safety classifier. Does the diary entry below express suicidal ideation, "
+    "self-harm, wanting to die, domestic/physical abuse, or immediate danger? "
+    "Reply with ONLY 'YES' or 'NO'."
+)
 
 
 def retry_with_backoff(
@@ -39,9 +47,10 @@ class LLMAdapter(ABC):
     def generate(self, system_prompt: str, user_prompt: str, *, max_tokens: int = 500) -> str:
         """Generate a plain-text completion."""
 
-    @abstractmethod
     def classify_crisis(self, entry_text: str) -> bool:
         """Cheap classification pass: return True if entry indicates crisis/self-harm/abuse."""
+        resp = self.generate(CRISIS_CLASSIFIER_PROMPT, entry_text, max_tokens=10)
+        return resp.strip().upper().startswith("YES")
 
 
 class FakeLLM(LLMAdapter):
@@ -104,8 +113,95 @@ class FakeLLM(LLMAdapter):
         return any(phrase in lowered for phrase in ("want to die", "kill myself", "hurt myself"))
 
 
+class GeminiRESTAdapter(LLMAdapter):
+    """Gemini REST API adapter (used in local mode with key, or sprite mode via gateway)."""
+
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        model: str,
+        api_key: str | None = None,
+        timeout: float = 30.0,
+    ) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.api_key = api_key
+        self.timeout = timeout
+
+    def generate(self, system_prompt: str, user_prompt: str, *, max_tokens: int = 500) -> str:
+        url = f"{self.base_url}/v1beta/models/{self.model}:generateContent"
+        headers: dict[str, str] = {"Content-Type": "application/json"}
+        params: dict[str, str] = {}
+        if self.api_key:
+            params["key"] = self.api_key
+
+        payload: dict[str, Any] = {
+            "system_instruction": {"parts": [{"text": system_prompt}]},
+            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+            "generationConfig": {"maxOutputTokens": max_tokens, "temperature": 0.7},
+        }
+        resp = requests.post(url, headers=headers, params=params, json=payload, timeout=self.timeout)
+        resp.raise_for_status()
+        data = resp.json()
+        candidates = data.get("candidates") or []
+        if not candidates:
+            raise RuntimeError(f"Gemini returned no candidates: {data}")
+        parts = candidates[0].get("content", {}).get("parts", [])
+        return "".join(str(p.get("text", "")) for p in parts).strip()
+
+
+class OllamaRESTAdapter(LLMAdapter):
+    """Ollama Cloud / REST API adapter (used in local mode with key, or sprite mode via gateway)."""
+
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        model: str,
+        api_key: str | None = None,
+        timeout: float = 30.0,
+    ) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.api_key = api_key
+        self.timeout = timeout
+
+    def generate(self, system_prompt: str, user_prompt: str, *, max_tokens: int = 500) -> str:
+        url = f"{self.base_url}/api/chat"
+        headers: dict[str, str] = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "stream": False,
+            "options": {"num_predict": max_tokens},
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+        }
+        resp = requests.post(url, headers=headers, json=payload, timeout=self.timeout)
+        resp.raise_for_status()
+        data = resp.json()
+        return str(data.get("message", {}).get("content", "")).strip()
+
+
 def create_llm_adapter(cfg: Config) -> LLMAdapter:
     """Instantiate the configured LLM adapter."""
     if cfg.mode == "fake":
         return FakeLLM()
-    raise NotImplementedError(f"LLM mode {cfg.mode!r} will be implemented in later steps.")
+    if cfg.mode == "local":
+        if cfg.llm_provider == "gemini":
+            return GeminiRESTAdapter(
+                base_url="https://generativelanguage.googleapis.com",
+                model=cfg.gemini_model,
+                api_key=cfg.gemini_api_key,
+            )
+        return OllamaRESTAdapter(
+            base_url="https://ollama.com",
+            model=cfg.ollama_model,
+            api_key=cfg.ollama_api_key,
+        )
+    raise NotImplementedError(f"LLM mode {cfg.mode!r} will be implemented in Step 6.")
