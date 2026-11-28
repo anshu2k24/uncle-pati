@@ -86,6 +86,11 @@ class Config:
     sprite_llm_connector_url: str = ""
     sprite_mail_connector_url: str = ""
 
+    # Webhook server settings (production on Sprite)
+    webhook_mode: bool = False
+    webhook_port: int = 8080
+    webhook_secret: str = ""
+
     def validate(self) -> None:
         """Validate configuration invariants."""
         if self.mode not in VALID_MODES:
@@ -112,6 +117,9 @@ class Config:
                 raise ValueError("SPRITE_MAIL_CONNECTOR_URL is required in sprite mode")
             if not self.agentmail_inbox_id:
                 raise ValueError("AGENTMAIL_INBOX_ID is required in sprite mode")
+
+        if self.webhook_mode and not self.webhook_secret:
+            raise ValueError("WEBHOOK_SECRET is required when WEBHOOK_MODE=true")
 
 
 def load_config(env_file: str | Path | None = ".env") -> Config:
@@ -147,6 +155,9 @@ def load_config(env_file: str | Path | None = ".env") -> Config:
         agentmail_inbox_id=os.environ.get("AGENTMAIL_INBOX_ID", "").strip(),
         sprite_llm_connector_url=os.environ.get("SPRITE_LLM_CONNECTOR_URL", "").strip(),
         sprite_mail_connector_url=os.environ.get("SPRITE_MAIL_CONNECTOR_URL", "").strip(),
+        webhook_mode=_parse_bool(os.environ.get("WEBHOOK_MODE"), default=False),
+        webhook_port=_parse_int(os.environ.get("WEBHOOK_PORT"), 8080, "WEBHOOK_PORT"),
+        webhook_secret=os.environ.get("WEBHOOK_SECRET", "").strip(),
     )
     cfg.validate()
     return cfg
