@@ -9,7 +9,6 @@ import json
 import logging
 import threading
 import time
-from concurrent.futures import Future, ThreadPoolExecutor
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Mapping
@@ -120,7 +119,7 @@ def parse_agentmail_webhook(payload: dict[str, Any]) -> InboundEmail | None:
 
 
 class WebhookContext:
-    """Shared state and background worker pool for the HTTP webhook server."""
+    """Shared state for synchronous HTTP webhook handling."""
 
     def __init__(
         self,
@@ -134,23 +133,9 @@ class WebhookContext:
         self.llm = llm
         self.mail = mail
         self.lock = threading.Lock()
-        self.executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="uncle-worker")
-        self.futures: list[Future[Any]] = []
-
-    def submit(self, fn: Any, *args: Any) -> Future[Any]:
-        """Submit background work and prune completed futures."""
-        self.futures = [f for f in self.futures if not f.done()]
-        fut = self.executor.submit(fn, *args)
-        self.futures.append(fut)
-        return fut
-
-    def wait_for_idle(self, timeout: float = 5.0) -> None:
-        """Wait for all queued background tasks to finish (useful in tests & shutdown)."""
-        for fut in list(self.futures):
-            fut.result(timeout=timeout)
 
     def run_catchup(self) -> None:
-        """Send any due follow-ups and weekly Closing Argument on Sprite wake."""
+        """Send any due follow-ups and weekly Closing Argument synchronously."""
         with self.lock:
             try:
                 run_due_followups(self.db, self.mail)
@@ -159,14 +144,14 @@ class WebhookContext:
                 logger.error("Catch-up scheduler error: %s", exc)
 
     def handle_inbound_and_catchup(self, email: InboundEmail) -> None:
-        """Process a verified inbound email and run catch-up scheduler."""
+        """Process a verified inbound email synchronously, then run catch-up scheduler.
+
+        Raises if processing/sending fails so the caller returns HTTP 500 for retry.
+        """
         from app.main import process_email
 
         with self.lock:
-            try:
-                process_email(self.cfg, self.db, self.llm, self.mail, email, enforce_allowlist=True)
-            except Exception as exc:  # noqa: BLE001
-                logger.error("Failed processing webhook message_id=%s: %s", email.message_id, exc)
+            process_email(self.cfg, self.db, self.llm, self.mail, email, enforce_allowlist=True)
             try:
                 run_due_followups(self.db, self.mail)
                 run_weekly_closing_argument(self.cfg, self.db, self.llm, self.mail)
@@ -195,7 +180,7 @@ def make_handler(ctx: WebhookContext) -> type[BaseHTTPRequestHandler]:
 
         def do_GET(self) -> None:  # noqa: N802
             if self.path.split("?", 1)[0] == "/health":
-                ctx.submit(ctx.run_catchup)
+                ctx.run_catchup()
                 self._send_text(HTTPStatus.OK, "ok")
                 return
             self._send_text(HTTPStatus.NOT_FOUND, "not found")
@@ -209,7 +194,7 @@ def make_handler(ctx: WebhookContext) -> type[BaseHTTPRequestHandler]:
                 if not verify_tick_auth(ctx.cfg.webhook_secret, headers, raw_body):
                     self._send_text(HTTPStatus.UNAUTHORIZED, "unauthorized")
                     return
-                ctx.submit(ctx.run_catchup)
+                ctx.run_catchup()
                 self._send_text(HTTPStatus.OK, "ok")
                 return
 
@@ -225,9 +210,23 @@ def make_handler(ctx: WebhookContext) -> type[BaseHTTPRequestHandler]:
 
                 email = parse_agentmail_webhook(payload)
                 if email is not None:
-                    ctx.submit(ctx.handle_inbound_and_catchup, email)
+                    logger.info("Webhook received message_id=%s", email.message_id)
+                    try:
+                        ctx.handle_inbound_and_catchup(email)
+                    except Exception as exc:  # noqa: BLE001
+                        logger.error(
+                            "Webhook processing failed for message_id=%s: %s",
+                            email.message_id,
+                            exc,
+                        )
+                        self._send_text(HTTPStatus.INTERNAL_SERVER_ERROR, "error")
+                        return
                 else:
-                    ctx.submit(ctx.run_catchup)
+                    logger.info(
+                        "Webhook received event_type=%s",
+                        payload.get("event_type") or payload.get("type"),
+                    )
+                    ctx.run_catchup()
                 self._send_text(HTTPStatus.OK, "ok")
                 return
 
@@ -260,7 +259,7 @@ def run_webhook_server(cfg: Config) -> None:
     db = Database(cfg.db_path)
     llm = create_llm_adapter(cfg)
     mail = create_mail_adapter(cfg)
-    server, ctx = create_webhook_server(cfg, db, llm, mail)
+    server, _ctx = create_webhook_server(cfg, db, llm, mail)
     logger.info(
         "Uncle Counsel webhook server listening on 0.0.0.0:%s (mode=%s)",
         cfg.webhook_port,
@@ -273,6 +272,5 @@ def run_webhook_server(cfg: Config) -> None:
     finally:
         server.shutdown()
         server.server_close()
-        ctx.executor.shutdown(wait=True)
         db.close()
         logger.info("Uncle Counsel webhook server stopped.")

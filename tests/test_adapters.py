@@ -152,6 +152,32 @@ class AdapterTests(unittest.TestCase):
         self.assertIn("thinkingConfig", post_mock.call_args_list[0].kwargs["json"]["generationConfig"])
         self.assertNotIn("thinkingConfig", post_mock.call_args_list[1].kwargs["json"]["generationConfig"])
 
+    def test_connection_error_retries_and_uses_connection_close(self) -> None:
+        import requests
+        from app.llm import retry_with_backoff
+
+        post_resp = mock.MagicMock()
+        mail = AgentMailAdapter(
+            base_url="https://api.agentmail.to",
+            inbox_id="uncle@agentmail.to",
+            api_key="am-key",
+        )
+        with mock.patch("app.llm.time.sleep", return_value=None):
+            with mock.patch(
+                "app.mail.requests.post",
+                side_effect=[requests.exceptions.SSLError("SSLEOFError"), post_resp],
+            ) as post_mock:
+                retry_with_backoff(
+                    lambda: mail.send_reply(
+                        to_addr="alice@example.com",
+                        subject="Re: Hi",
+                        body="Ruling.",
+                        in_reply_to="m-1",
+                    )
+                )
+        self.assertEqual(post_mock.call_count, 2)
+        self.assertEqual(post_mock.call_args.kwargs["headers"].get("Connection"), "close")
+
 
 if __name__ == "__main__":
     unittest.main()

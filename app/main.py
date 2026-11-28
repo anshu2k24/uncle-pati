@@ -104,6 +104,16 @@ def process_email(
 
     if is_crisis:
         reply = build_crisis_reply(cfg.crisis_resources)
+        t_send = time.monotonic()
+        retry_with_backoff(
+            lambda: mail.send_reply(
+                to_addr=sender,
+                subject=f"Re: {email.subject}",
+                body=reply,
+                in_reply_to=email.message_id,
+            )
+        )
+        logger.info("Reply sent in %.2fs for message_id=%s", time.monotonic() - t_send, email.message_id)
         db.save_entry(
             message_id=email.message_id,
             sender=sender,
@@ -117,14 +127,6 @@ def process_email(
             is_unresolved=False,
             followup_due=None,
             is_crisis=True,
-        )
-        retry_with_backoff(
-            lambda: mail.send_reply(
-                to_addr=sender,
-                subject=f"Re: {email.subject}",
-                body=reply,
-                in_reply_to=email.message_id,
-            )
         )
         mail.mark_processed(email.message_id)
         logger.info("Processed crisis message_id=%s", email.message_id)
@@ -155,11 +157,25 @@ def process_email(
         entry_body=clean_body,
         is_grief=is_grief,
     )
+    t_gen = time.monotonic()
     reply = strip_leading_subject_line(
         retry_with_backoff(lambda: llm.generate(sys_prompt, usr_prompt, max_tokens=450))
     )
+    logger.info("Reply generated in %.2fs for message_id=%s", time.monotonic() - t_gen, email.message_id)
 
-    # 3. Persist entry & update case file
+    # 3. Send reply FIRST; only persist/mark processed after send succeeds
+    t_send = time.monotonic()
+    retry_with_backoff(
+        lambda: mail.send_reply(
+            to_addr=sender,
+            subject=f"Re: {email.subject}",
+            body=reply,
+            in_reply_to=email.message_id,
+        )
+    )
+    logger.info("Reply sent in %.2fs for message_id=%s", time.monotonic() - t_send, email.message_id)
+
+    # 4. Persist entry, update case file, and mark processed
     db.save_entry(
         message_id=email.message_id,
         sender=sender,
@@ -181,16 +197,6 @@ def process_email(
                 str(item["key"]),
                 str(item["fact"]),
             )
-
-    # 4. Send reply & mark processed
-    retry_with_backoff(
-        lambda: mail.send_reply(
-            to_addr=sender,
-            subject=f"Re: {email.subject}",
-            body=reply,
-            in_reply_to=email.message_id,
-        )
-    )
     mail.mark_processed(email.message_id)
     logger.info(
         "Processed message_id=%s mood=%s unresolved=%s grief=%s",

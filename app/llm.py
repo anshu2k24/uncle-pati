@@ -34,14 +34,20 @@ def retry_with_backoff(
     fn: Callable[[], T],
     *,
     retries: int = 3,
-    base_delay: float = 1.0,
+    base_delay: float = 0.5,
+    retry_on: tuple[type[BaseException], ...] = (
+        requests.exceptions.ConnectionError,
+        requests.exceptions.SSLError,
+        requests.exceptions.Timeout,
+        Exception,
+    ),
 ) -> T:
     """Execute fn with exponential backoff on transient exceptions."""
-    last_exc: Exception | None = None
+    last_exc: BaseException | None = None
     for attempt in range(retries + 1):
         try:
             return fn()
-        except Exception as exc:  # noqa: BLE001
+        except retry_on as exc:
             last_exc = exc
             if attempt == retries:
                 break
@@ -134,7 +140,7 @@ class GeminiRESTAdapter(LLMAdapter):
         api_key: str | None = None,
         max_output_tokens: int = 2048,
         thinking_budget: int = 0,
-        timeout: float = 30.0,
+        timeout: float = 25.0,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
@@ -152,7 +158,7 @@ class GeminiRESTAdapter(LLMAdapter):
         include_thinking: bool = True,
     ) -> tuple[str, str]:
         url = f"{self.base_url}/v1beta/models/{self.model}:generateContent"
-        headers: dict[str, str] = {"Content-Type": "application/json"}
+        headers: dict[str, str] = {"Content-Type": "application/json", "Connection": "close"}
         params: dict[str, str] = {}
         if self.api_key:
             params["key"] = self.api_key
@@ -243,7 +249,7 @@ class OllamaRESTAdapter(LLMAdapter):
         base_url: str,
         model: str,
         api_key: str | None = None,
-        timeout: float = 30.0,
+        timeout: float = 25.0,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
@@ -252,7 +258,7 @@ class OllamaRESTAdapter(LLMAdapter):
 
     def generate(self, system_prompt: str, user_prompt: str, *, max_tokens: int = 500) -> str:
         url = f"{self.base_url}/api/chat"
-        headers: dict[str, str] = {"Content-Type": "application/json"}
+        headers: dict[str, str] = {"Content-Type": "application/json", "Connection": "close"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
 

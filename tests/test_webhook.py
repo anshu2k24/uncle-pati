@@ -59,7 +59,6 @@ class WebhookTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.server.shutdown()
         self.server.server_close()
-        self.ctx.executor.shutdown(wait=True)
         self.db.close()
 
     def _request(self, method: str, path: str, body: bytes = b"", headers: dict[str, str] | None = None) -> tuple[int, str]:
@@ -90,13 +89,11 @@ class WebhookTests(unittest.TestCase):
         status, text = self._request("GET", "/health")
         self.assertEqual(status, 200)
         self.assertEqual(text, "ok")
-        self.ctx.wait_for_idle()
         self.assertEqual(len(self.mail.sent), 1)
         self.assertIn("Dentist", str(self.mail.sent[0]["body"]))
 
         # Second /health hit must not send the follow-up again
         self._request("GET", "/health")
-        self.ctx.wait_for_idle()
         self.assertEqual(len(self.mail.sent), 1)
 
     def test_svix_signature_rejected_and_accepted_and_replay_ignored(self) -> None:
@@ -125,19 +122,17 @@ class WebhookTests(unittest.TestCase):
         expired_headers = _make_svix_headers(self.secret, raw, ts=int(time.time()) - 1000)
         self.assertFalse(verify_svix_signature(self.secret, expired_headers, raw))
 
-        # Valid signature -> 200 and reply sent
+        # Valid signature -> 200 and reply is ALREADY sent synchronously before returning
         good_headers = _make_svix_headers(self.secret, raw)
         status, text = self._request("POST", "/webhook", raw, good_headers)
         self.assertEqual(status, 200)
         self.assertEqual(text, "ok")
-        self.ctx.wait_for_idle()
         self.assertEqual(len(self.mail.sent), 1)
         self.assertIn("- Uncle Counsel", str(self.mail.sent[0]["body"]))
 
         # Replay of same message_id -> 200, but ignored (still only 1 reply)
         status, _ = self._request("POST", "/webhook", raw, good_headers)
         self.assertEqual(status, 200)
-        self.ctx.wait_for_idle()
         self.assertEqual(len(self.mail.sent), 1)
 
     def test_tick_requires_secret_and_runs_catchup(self) -> None:
@@ -159,7 +154,80 @@ class WebhookTests(unittest.TestCase):
         )
         self.assertEqual(status, 200)
         self.assertEqual(text, "ok")
-        self.ctx.wait_for_idle()
+        self.assertEqual(len(self.mail.sent), 1)
+
+    def test_failed_send_returns_500_leaves_unprocessed_and_retries_cleanly(self) -> None:
+        from unittest import mock
+
+        class FlakyMail(FakeMail):
+            def __init__(self) -> None:
+                super().__init__()
+                self.fail_sends = True
+
+            def send_reply(self, *, to_addr: str, subject: str, body: str, in_reply_to: str | None = None) -> None:
+                if self.fail_sends:
+                    raise RuntimeError("simulated SSLEOFError")
+                super().send_reply(to_addr=to_addr, subject=subject, body=body, in_reply_to=in_reply_to)
+
+        flaky_mail = FlakyMail()
+        self.ctx.mail = flaky_mail
+
+        payload = {
+            "event_type": "message.received",
+            "message": {
+                "message_id": "m-flaky-1",
+                "from": "alice@example.com",
+                "subject": "Flaky test",
+                "text": "Hope this retries.",
+                "timestamp": "2026-11-28T12:00:00+00:00",
+            },
+        }
+        raw = json.dumps(payload).encode("utf-8")
+        headers = _make_svix_headers(self.secret, raw)
+
+        # First attempt fails -> returns 500, message is NOT marked processed
+        with mock.patch("app.llm.time.sleep", return_value=None):
+            status, _ = self._request("POST", "/webhook", raw, headers)
+        self.assertEqual(status, 500)
+        self.assertFalse(self.db.has_message("m-flaky-1"))
+        self.assertEqual(len(flaky_mail.sent), 0)
+
+        # Retry succeeds -> returns 200, sends reply once, marks processed
+        flaky_mail.fail_sends = False
+        status, _ = self._request("POST", "/webhook", raw, headers)
+        self.assertEqual(status, 200)
+        self.assertTrue(self.db.has_message("m-flaky-1"))
+        self.assertEqual(len(flaky_mail.sent), 1)
+
+        # Duplicate retry after success does NOT double-reply
+        status, _ = self._request("POST", "/webhook", raw, headers)
+        self.assertEqual(status, 200)
+        self.assertEqual(len(flaky_mail.sent), 1)
+
+    def test_synchronous_request_waits_for_slow_llm_before_returning(self) -> None:
+        class SlowLLM(FakeLLM):
+            def generate(self, system_prompt: str, user_prompt: str, *, max_tokens: int = 500) -> str:
+                time.sleep(0.08)
+                return super().generate(system_prompt, user_prompt, max_tokens=max_tokens)
+
+        self.ctx.llm = SlowLLM()
+        payload = {
+            "event_type": "message.received",
+            "message": {
+                "message_id": "m-slow-1",
+                "from": "alice@example.com",
+                "subject": "Slow LLM",
+                "text": "Testing sync.",
+                "timestamp": "2026-11-28T12:00:00+00:00",
+            },
+        }
+        raw = json.dumps(payload).encode("utf-8")
+        headers = _make_svix_headers(self.secret, raw)
+        t0 = time.monotonic()
+        status, _ = self._request("POST", "/webhook", raw, headers)
+        elapsed = time.monotonic() - t0
+        self.assertEqual(status, 200)
+        self.assertGreaterEqual(elapsed, 0.08)
         self.assertEqual(len(self.mail.sent), 1)
 
 
