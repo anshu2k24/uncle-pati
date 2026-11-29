@@ -128,7 +128,7 @@ class WebhookTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(text, "ok")
         self.assertEqual(len(self.mail.sent), 1)
-        self.assertIn("- Uncle Counsel", str(self.mail.sent[0]["body"]))
+        self.assertIn("- Uncle Pati", str(self.mail.sent[0]["body"]))
 
         # Replay of same message_id -> 200, but ignored (still only 1 reply)
         status, _ = self._request("POST", "/webhook", raw, good_headers)

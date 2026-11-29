@@ -1,4 +1,4 @@
-"""Main entrypoint, polling loop, and --simulate CLI for Uncle Counsel."""
+"""Main entrypoint, polling loop, and --simulate CLI for Uncle Pati."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ from app.safety import (
 )
 from app.scheduler import compute_followup_due, run_due_followups, run_weekly_closing_argument
 
-logger = logging.getLogger("uncle_counsel")
+logger = logging.getLogger("uncle_pati")
 
 
 def configure_logging(log_file: Path, *, console: bool = False) -> None:
@@ -145,7 +145,7 @@ def process_email(
     is_unresolved = bool(extracted.get("is_unresolved", False))
     followup_due = compute_followup_due(cfg) if is_unresolved else None
 
-    # 2. Generate Uncle Counsel's reply with memory
+    # 2. Generate Uncle Pati's reply with memory
     persona_text = load_persona(cfg.persona_path)
     case_facts = db.get_case_file()
     recent_entries = db.get_recent_entries(limit=5)
@@ -232,7 +232,7 @@ def run_loop(cfg: Config) -> None:
     signal.signal(signal.SIGTERM, _stop)
     signal.signal(signal.SIGINT, _stop)
 
-    logger.info("Uncle Counsel started in mode=%s poll=%ss", cfg.mode, cfg.poll_interval_seconds)
+    logger.info("Uncle Pati started in mode=%s poll=%ss", cfg.mode, cfg.poll_interval_seconds)
     try:
         while running:
             try:
@@ -245,11 +245,11 @@ def run_loop(cfg: Config) -> None:
                 time.sleep(1)
     finally:
         db.close()
-        logger.info("Uncle Counsel stopped.")
+        logger.info("Uncle Pati stopped.")
 
 
 def simulate_entry(cfg: Config, text: str, subject: str = "Diary Entry") -> str:
-    """Run the full pipeline on a simulated entry and return Uncle Counsel's reply."""
+    """Run the full pipeline on a simulated entry and return Uncle Pati's reply."""
     db = Database(cfg.db_path)
     llm = create_llm_adapter(cfg)
     mail = create_mail_adapter(cfg)
@@ -269,7 +269,7 @@ def simulate_entry(cfg: Config, text: str, subject: str = "Diary Entry") -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Uncle Counsel email diary agent")
+    parser = argparse.ArgumentParser(description="Uncle Pati email diary agent")
     parser.add_argument("--simulate", type=str, help="Run the full pipeline offline on a text entry")
     parser.add_argument("--subject", type=str, default="Diary Entry", help="Subject for --simulate")
     args = parser.parse_args(argv)

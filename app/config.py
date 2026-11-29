@@ -1,4 +1,4 @@
-"""Configuration loading and validation for Uncle Counsel."""
+"""Configuration loading and validation for Uncle Pati."""
 
 from __future__ import annotations
 
@@ -68,12 +68,12 @@ def _parse_senders(value: str | None) -> tuple[str, ...]:
 
 @dataclass(frozen=True)
 class Config:
-    """Immutable runtime configuration for Uncle Counsel."""
+    """Immutable runtime configuration for Uncle Pati."""
 
     mode: str = "fake"
     allowed_senders: tuple[str, ...] = field(default_factory=tuple)
-    db_path: Path = Path("./data/uncle_counsel.db")
-    log_file: Path = Path("./data/uncle_counsel.log")
+    db_path: Path = Path("./data/uncle_pati.db")
+    log_file: Path = Path("./data/uncle_pati.log")
     persona_path: Path = Path("./PERSONA.md")
 
     poll_interval_seconds: int = 45
@@ -143,8 +143,8 @@ def load_config(env_file: str | Path | None = ".env") -> Config:
     cfg = Config(
         mode=os.environ.get("MODE", "fake").strip().lower(),
         allowed_senders=_parse_senders(os.environ.get("ALLOWED_SENDERS")),
-        db_path=Path(os.environ.get("DB_PATH", "./data/uncle_counsel.db")),
-        log_file=Path(os.environ.get("LOG_FILE", "./data/uncle_counsel.log")),
+        db_path=Path(os.environ.get("DB_PATH", "./data/uncle_pati.db")),
+        log_file=Path(os.environ.get("LOG_FILE", "./data/uncle_pati.log")),
         persona_path=Path(os.environ.get("PERSONA_PATH", "./PERSONA.md")),
         poll_interval_seconds=_parse_int(
             os.environ.get("POLL_INTERVAL_SECONDS"), 45, "POLL_INTERVAL_SECONDS"

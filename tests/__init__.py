@@ -1,1 +1,1 @@
-"""Tests for Uncle Counsel."""
+"""Tests for Uncle Pati."""

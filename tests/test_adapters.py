@@ -13,7 +13,7 @@ class AdapterTests(unittest.TestCase):
     def test_gemini_adapter_sends_expected_payload(self) -> None:
         fake_resp = mock.MagicMock()
         fake_resp.json.return_value = {
-            "candidates": [{"content": {"parts": [{"text": "Sustained. - Uncle Counsel"}]}}]
+            "candidates": [{"content": {"parts": [{"text": "Sustained. - Uncle Pati"}]}}]
         }
         with mock.patch("app.llm.requests.post", return_value=fake_resp) as post_mock:
             llm = GeminiRESTAdapter(
@@ -22,7 +22,7 @@ class AdapterTests(unittest.TestCase):
                 api_key="test-key",
             )
             out = llm.generate("sys", "usr")
-        self.assertEqual(out, "Sustained. - Uncle Counsel")
+        self.assertEqual(out, "Sustained. - Uncle Pati")
         _, kwargs = post_mock.call_args
         self.assertEqual(kwargs["params"], {"key": "test-key"})
 
@@ -107,7 +107,7 @@ class AdapterTests(unittest.TestCase):
         )
         raw_msg_id = "<abc+123=xyz@mail.gmail.com>"
         with mock.patch("app.mail.requests.post", side_effect=[resp_403, resp_200]) as post_mock:
-            with self.assertLogs("uncle_counsel.mail", level="ERROR") as logs:
+            with self.assertLogs("uncle_pati.mail", level="ERROR") as logs:
                 mail.send_reply(
                     to_addr="user@example.com",
                     subject="Bad Tuesday",
@@ -153,14 +153,14 @@ class AdapterTests(unittest.TestCase):
         resp_ok = mock.MagicMock(status_code=200)
         resp_ok.json.return_value = {
             "candidates": [
-                {"finishReason": "STOP", "content": {"parts": [{"text": "Full ruling. - Uncle Counsel"}]}}
+                {"finishReason": "STOP", "content": {"parts": [{"text": "Full ruling. - Uncle Pati"}]}}
             ]
         }
         llm = GeminiRESTAdapter(base_url="https://example.com", model="gemini-2.5-flash")
         with mock.patch("app.llm.requests.post", side_effect=[resp_trunc, resp_ok]) as post_mock:
-            with self.assertLogs("uncle_counsel.llm", level="WARNING"):
+            with self.assertLogs("uncle_pati.llm", level="WARNING"):
                 out = llm.generate("sys", "usr")
-        self.assertEqual(out, "Full ruling. - Uncle Counsel")
+        self.assertEqual(out, "Full ruling. - Uncle Pati")
         first_cfg = post_mock.call_args_list[0].kwargs["json"]["generationConfig"]
         second_cfg = post_mock.call_args_list[1].kwargs["json"]["generationConfig"]
         self.assertEqual(first_cfg["maxOutputTokens"], 2048)
@@ -178,7 +178,7 @@ class AdapterTests(unittest.TestCase):
         }
         llm = GeminiRESTAdapter(base_url="https://example.com", model="gemini-2.5-flash")
         with mock.patch("app.llm.requests.post", side_effect=[resp_trunc, resp_trunc]):
-            with self.assertLogs("uncle_counsel.llm", level="WARNING"):
+            with self.assertLogs("uncle_pati.llm", level="WARNING"):
                 out = llm.generate("sys", "usr")
         self.assertEqual(out, SAFE_PERSONA_FALLBACK)
         self.assertNotIn("Cut off mid-", out)
@@ -188,14 +188,14 @@ class AdapterTests(unittest.TestCase):
         resp_ok = mock.MagicMock(status_code=200)
         resp_ok.json.return_value = {
             "candidates": [
-                {"finishReason": "STOP", "content": {"parts": [{"text": "Sustained. - Uncle Counsel"}]}}
+                {"finishReason": "STOP", "content": {"parts": [{"text": "Sustained. - Uncle Pati"}]}}
             ]
         }
         llm = GeminiRESTAdapter(base_url="https://example.com", model="gemini-legacy")
         with mock.patch("app.llm.requests.post", side_effect=[resp_400, resp_ok]) as post_mock:
-            with self.assertLogs("uncle_counsel.llm", level="WARNING"):
+            with self.assertLogs("uncle_pati.llm", level="WARNING"):
                 out = llm.generate("sys", "usr")
-        self.assertEqual(out, "Sustained. - Uncle Counsel")
+        self.assertEqual(out, "Sustained. - Uncle Pati")
         self.assertIn("thinkingConfig", post_mock.call_args_list[0].kwargs["json"]["generationConfig"])
         self.assertNotIn("thinkingConfig", post_mock.call_args_list[1].kwargs["json"]["generationConfig"])
 

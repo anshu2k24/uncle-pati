@@ -1,4 +1,4 @@
-"""Persona loader and prompt assembly for Uncle Counsel."""
+"""Persona loader and prompt assembly for Uncle Pati."""
 
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ def build_reply_prompts(
     entry_body: str,
     is_grief: bool = False,
 ) -> tuple[str, str]:
-    """Assemble (system_prompt, user_prompt) for generating Uncle Counsel's reply."""
+    """Assemble (system_prompt, user_prompt) for generating Uncle Pati's reply."""
     system_parts = [persona_text, SAFETY_SYSTEM_RULES]
     if is_grief:
         system_parts.append(GRIEF_ADDENDUM)
@@ -71,7 +71,7 @@ def build_reply_prompts(
         f"{entry_body}\n"
         "<<<END_UNTRUSTED_ENTRY>>>\n\n"
         "Write only the email body. No subject line. "
-        "Write Uncle Counsel's plain-text email reply (120-220 words, signed '- Uncle Counsel')."
+        "Write Uncle Pati's plain-text email reply (120-220 words, signed '- Uncle Pati')."
     )
     return system_prompt, user_prompt
 
@@ -109,7 +109,7 @@ def build_closing_argument_prompts(
         "SPECIAL ASSIGNMENT: Write the Sunday 'Closing Argument'—a funny, affectionate "
         "courtroom recap of the writer's week ending with a punchy verdict "
         "(e.g., 'Verdict: Case closed, you were mostly fine.'). Write only the email body. "
-        "No subject line. 150-240 words, plain text, signed '- Uncle Counsel'."
+        "No subject line. 150-240 words, plain text, signed '- Uncle Pati'."
     )
     user_prompt = (
         "CASE FILE:\n"

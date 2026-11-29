@@ -12,7 +12,7 @@ import requests
 
 from app.config import Config
 
-logger = logging.getLogger("uncle_counsel.llm")
+logger = logging.getLogger("uncle_pati.llm")
 
 T = TypeVar("T")
 
@@ -20,7 +20,7 @@ SAFE_PERSONA_FALLBACK = (
     "Objection—the court stenographer just ran out of ink, so I'm filing a summary ruling. "
     "Whatever threw you off today doesn't get the final word. Take a breath, drink a glass of water, "
     "and tackle one small 5-minute task before you clock out for the night.\n\n"
-    "- Uncle Counsel"
+    "- Uncle Pati"
 )
 
 CRISIS_CLASSIFIER_PROMPT = (
@@ -80,7 +80,7 @@ class FakeLLM(LLMAdapter):
             )
             return json.dumps(
                 {
-                    "summary": "Client filed a diary entry seeking Uncle Counsel's ruling.",
+                    "summary": "Client filed a diary entry seeking Uncle Pati's ruling.",
                     "mood_tag": "stressed" if unresolved else "reflective",
                     "topics": "life,daily_docket",
                     "is_unresolved": unresolved,
@@ -101,7 +101,7 @@ class FakeLLM(LLMAdapter):
                 "You showed up, you survived the inbox, and you didn't throw your laptop out a window. "
                 "Motion for snacks granted.\n\n"
                 "Verdict: Case closed, you were mostly fine.\n\n"
-                "- Uncle Counsel"
+                "- Uncle Pati"
             )
 
         if "GRIEF MODE ACTIVE" in system_prompt:
@@ -111,7 +111,7 @@ class FakeLLM(LLMAdapter):
                 "You're allowed to feel every bit of it without rushing to be 'over it.' "
                 "Just take today one small hour at a time—drink a glass of water, eat something simple, "
                 "and let yourself rest.\n\n"
-                "- Uncle Counsel"
+                "- Uncle Pati"
             )
 
         return (
@@ -121,7 +121,7 @@ class FakeLLM(LLMAdapter):
             "my legal advice: write a formal cease-and-desist letter to your overthinking brain on a sticky note, "
             "fold it into a paper airplane, and throw it across the room. While you're up, go drink a full "
             "glass of water and pick one tiny 5-minute task to finish so we win the afternoon.\n\n"
-            "- Uncle Counsel"
+            "- Uncle Pati"
         )
 
     def classify_crisis(self, entry_text: str) -> bool:

@@ -1,4 +1,4 @@
-"""Stdlib HTTP webhook server and Svix signature verification for Uncle Counsel."""
+"""Stdlib HTTP webhook server and Svix signature verification for Uncle Pati."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from app.llm import LLMAdapter, create_llm_adapter
 from app.mail import InboundEmail, MailAdapter, create_mail_adapter
 from app.scheduler import run_due_followups, run_weekly_closing_argument
 
-logger = logging.getLogger("uncle_counsel.webhook")
+logger = logging.getLogger("uncle_pati.webhook")
 
 
 def _decode_svix_secret(secret: str) -> bytes:
@@ -261,7 +261,7 @@ def run_webhook_server(cfg: Config) -> None:
     mail = create_mail_adapter(cfg)
     server, _ctx = create_webhook_server(cfg, db, llm, mail)
     logger.info(
-        "Uncle Counsel webhook server listening on 0.0.0.0:%s (mode=%s)",
+        "Uncle Pati webhook server listening on 0.0.0.0:%s (mode=%s)",
         cfg.webhook_port,
         cfg.mode,
     )
@@ -273,4 +273,4 @@ def run_webhook_server(cfg: Config) -> None:
         server.shutdown()
         server.server_close()
         db.close()
-        logger.info("Uncle Counsel webhook server stopped.")
+        logger.info("Uncle Pati webhook server stopped.")

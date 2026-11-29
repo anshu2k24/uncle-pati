@@ -1,4 +1,4 @@
-# Deploying Uncle Counsel to a Fly.io Sprite (Webhook Mode)
+# Deploying Uncle Pati to a Fly.io Sprite (Webhook Mode)
 
 Fly Sprites sleep when idle, so **Webhook Mode** (`WEBHOOK_MODE=true`) is the production path: incoming AgentMail webhooks or `/health` / `/tick` requests wake the Sprite automatically, process the email, and run a catch-up pass for due follow-ups and the Sunday Closing Argument.
 
@@ -18,8 +18,8 @@ Fly Sprites sleep when idle, so **Webhook Mode** (`WEBHOOK_MODE=true`) is the pr
 ```bash
 sprite exec -- bash -lc '
   cd /home/sprite &&
-  git clone https://github.com/<your-username>/uncle-counsel.git &&
-  cd uncle-counsel &&
+  git clone https://github.com/<your-username>/uncle-pati.git &&
+  cd uncle-pati &&
   python3 -m venv .venv &&
   .venv/bin/pip install -r requirements.txt &&
   mkdir -p data
@@ -55,7 +55,7 @@ Copy the `secret` field (`whsec_...`) from the JSON response—that is your `WEB
 
 ## 4. Configure `.env` on the Sprite (No API Keys!)
 
-Create `/home/sprite/uncle-counsel/.env`:
+Create `/home/sprite/uncle-pati/.env`:
 
 ```ini
 MODE=sprite
@@ -64,9 +64,9 @@ WEBHOOK_PORT=8080
 WEBHOOK_SECRET=whsec_<FROM_STEP_3>
 
 ALLOWED_SENDERS=your-personal-email@example.com
-DB_PATH=/home/sprite/uncle-counsel/data/uncle_counsel.db
-LOG_FILE=/home/sprite/uncle-counsel/data/uncle_counsel.log
-PERSONA_PATH=/home/sprite/uncle-counsel/PERSONA.md
+DB_PATH=/home/sprite/uncle-pati/data/uncle_pati.db
+LOG_FILE=/home/sprite/uncle-pati/data/uncle_pati.log
+PERSONA_PATH=/home/sprite/uncle-pati/PERSONA.md
 
 FOLLOWUP_DAYS=2
 DEBUG=false
@@ -88,10 +88,10 @@ SPRITE_MAIL_CONNECTOR_URL=https://api.sprites.dev/v1/gateway/agentmail/qnt_UlJx5
 Register the webhook server with `--http-port 8080` so incoming HTTP requests wake the Sprite and route directly to `app.main`:
 
 ```bash
-sprite exec -- sprite-env services create uncle-counsel \
-  --cmd /home/sprite/uncle-counsel/.venv/bin/python \
+sprite exec -- sprite-env services create uncle-pati \
+  --cmd /home/sprite/uncle-pati/.venv/bin/python \
   --args "-m,app.main" \
-  --dir /home/sprite/uncle-counsel \
+  --dir /home/sprite/uncle-pati \
   --env "MODE=sprite,WEBHOOK_MODE=true,WEBHOOK_PORT=8080" \
   --http-port 8080
 ```

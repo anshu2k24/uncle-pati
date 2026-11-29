@@ -22,7 +22,7 @@ class SafetyAndPersonaTests(unittest.TestCase):
             "> old quoted line\n"
             "Still annoyed about it.\n"
             "\n"
-            "On Mon, Nov 27, 2026 at 9:00 AM Uncle Counsel wrote:\n"
+            "On Mon, Nov 27, 2026 at 9:00 AM Uncle Pati wrote:\n"
             "> Motion to dismiss.\n"
         )
         cleaned = strip_quoted_and_signature(raw)
@@ -41,7 +41,7 @@ class SafetyAndPersonaTests(unittest.TestCase):
     def test_crisis_reply_drops_persona(self) -> None:
         reply = build_crisis_reply("Call 988 in the US.")
         self.assertIn("Call 988 in the US.", reply)
-        self.assertNotIn("Uncle Counsel", reply)
+        self.assertNotIn("Uncle Pati", reply)
         self.assertNotIn("Objection", reply)
 
     def test_grief_detection(self) -> None:
@@ -77,7 +77,7 @@ class SafetyAndPersonaTests(unittest.TestCase):
             entry_body="My grandma passed away.",
             is_grief=True,
         )
-        self.assertIn("Uncle Counsel", sys_prompt)
+        self.assertIn("Uncle Pati", sys_prompt)
         self.assertIn("GRIEF MODE ACTIVE", sys_prompt)
         self.assertIn("Alex loves 8am meetings", usr_prompt)
         self.assertIn("Survived Monday 8am meeting.", usr_prompt)

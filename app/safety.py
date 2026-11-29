@@ -92,7 +92,7 @@ def detect_crisis(
 
 
 def build_crisis_reply(crisis_resources: str) -> str:
-    """Return a warm, plain, serious reply that drops the Uncle Counsel persona."""
+    """Return a warm, plain, serious reply that drops the Uncle Pati persona."""
     return (
         "Hey,\n\n"
         "I'm setting the jokes aside because what you just shared sounds really heavy, "

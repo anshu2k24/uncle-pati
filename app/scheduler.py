@@ -15,7 +15,7 @@ from app.persona import (
     strip_leading_subject_line,
 )
 
-logger = logging.getLogger("uncle_counsel.scheduler")
+logger = logging.getLogger("uncle_pati.scheduler")
 
 
 def compute_followup_due(cfg: Config, now: datetime | None = None) -> str:
@@ -34,9 +34,9 @@ def run_due_followups(db: Database, mail: MailAdapter, now_iso: str | None = Non
     for entry in due_entries:
         matter = entry.subject.strip() or "that pending situation"
         body = (
-            f"Counsel here. Follow-up on the matter of {matter}. Status?\n\n"
+            f"Uncle Pati here. Follow-up on the matter of {matter}. Status?\n\n"
             "Did we settle out of court, or do I need to draft another motion?\n\n"
-            "- Uncle Counsel"
+            "- Uncle Pati"
         )
         try:
             retry_with_backoff(

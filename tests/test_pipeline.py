@@ -51,7 +51,7 @@ class PipelineTests(unittest.TestCase):
         run_once(self.cfg, self.db, self.llm, mail)
         self.assertEqual(len(mail.sent), 1)
         self.assertEqual(mail.sent[0]["to_addr"], "alice@example.com")
-        self.assertIn("- Uncle Counsel", str(mail.sent[0]["body"]))
+        self.assertIn("- Uncle Pati", str(mail.sent[0]["body"]))
 
         # Running again with same message_id must not send a second reply
         mail.processed_ids.discard("m-auth")
@@ -73,7 +73,7 @@ class PipelineTests(unittest.TestCase):
         run_once(self.cfg, self.db, self.llm, mail)
         self.assertEqual(len(mail.sent), 1)
         reply = str(mail.sent[0]["body"])
-        self.assertNotIn("Uncle Counsel", reply)
+        self.assertNotIn("Uncle Pati", reply)
         self.assertIn("988", reply)
         self.assertEqual(self.db.get_due_followups("2099-01-01T00:00:00+00:00"), [])
 
@@ -92,7 +92,7 @@ class PipelineTests(unittest.TestCase):
         # Due in the future (2099) triggers exactly one follow-up
         sent_count = run_due_followups(self.db, mail, now_iso="2099-01-01T00:00:00+00:00")
         self.assertEqual(sent_count, 1)
-        self.assertIn("Counsel here. Follow-up on the matter of Job Offer. Status?", str(mail.sent[1]["body"]))
+        self.assertIn("Uncle Pati here. Follow-up on the matter of Job Offer. Status?", str(mail.sent[1]["body"]))
         self.assertEqual(run_due_followups(self.db, mail, now_iso="2099-01-01T00:05:00+00:00"), 0)
 
         # Sunday 20:00 UTC triggers Closing Argument once
@@ -103,7 +103,7 @@ class PipelineTests(unittest.TestCase):
 
     def test_simulate_entry(self) -> None:
         reply = simulate_entry(self.cfg, "I accidentally replied-all to the entire company.")
-        self.assertIn("- Uncle Counsel", reply)
+        self.assertIn("- Uncle Pati", reply)
 
     def test_sender_normalization_display_name_uppercase_whitespace(self) -> None:
         import os
@@ -143,7 +143,7 @@ class PipelineTests(unittest.TestCase):
                 ),
             ]
         )
-        with self.assertLogs("uncle_counsel", level="INFO") as logs:
+        with self.assertLogs("uncle_pati", level="INFO") as logs:
             run_once(cfg, self.db, self.llm, mail)
         self.assertEqual(len(mail.sent), 2)
         self.assertEqual([s["to_addr"] for s in mail.sent], ["a@b.com", "bob@test.org"])
@@ -155,19 +155,19 @@ class PipelineTests(unittest.TestCase):
         from app.persona import strip_leading_subject_line
 
         self.assertEqual(
-            strip_leading_subject_line("Subject: Re: Bad day\n\nObjection!\n\n- Uncle Counsel"),
-            "Objection!\n\n- Uncle Counsel",
+            strip_leading_subject_line("Subject: Re: Bad day\n\nObjection!\n\n- Uncle Pati"),
+            "Objection!\n\n- Uncle Pati",
         )
         self.assertEqual(
-            strip_leading_subject_line("RE: Something\nCounsel here."),
-            "Counsel here.",
+            strip_leading_subject_line("RE: Something\nUncle Pati here."),
+            "Uncle Pati here.",
         )
 
         class SubjectEchoLLM(FakeLLM):
             def generate(self, system_prompt: str, user_prompt: str, *, max_tokens: int = 500) -> str:
                 if "Return ONLY valid JSON" in system_prompt:
                     return super().generate(system_prompt, user_prompt, max_tokens=max_tokens)
-                return "Subject: Re: Bad day\n\nObjection! Case dismissed.\n\n- Uncle Counsel"
+                return "Subject: Re: Bad day\n\nObjection! Case dismissed.\n\n- Uncle Pati"
 
         mail = FakeMail()
         email = InboundEmail(
@@ -180,7 +180,7 @@ class PipelineTests(unittest.TestCase):
         reply = process_email(self.cfg, self.db, SubjectEchoLLM(), mail, email)
         self.assertIsNotNone(reply)
         self.assertFalse(str(reply).startswith("Subject:"))
-        self.assertEqual(reply, "Objection! Case dismissed.\n\n- Uncle Counsel")
+        self.assertEqual(reply, "Objection! Case dismissed.\n\n- Uncle Pati")
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ import requests
 from app.config import Config, normalize_sender
 from app.db import utc_now_iso
 
-logger = logging.getLogger("uncle_counsel.mail")
+logger = logging.getLogger("uncle_pati.mail")
 
 
 @dataclass(frozen=True)

@@ -15,7 +15,7 @@ def utc_now_iso() -> str:
 
 @dataclass(frozen=True)
 class Entry:
-    """A single diary email entry and Uncle Counsel's reply."""
+    """A single diary email entry and Uncle Pati's reply."""
 
     id: int
     message_id: str

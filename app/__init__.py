@@ -1,1 +1,1 @@
-"""Uncle Counsel application package."""
+"""Uncle Pati application package."""
